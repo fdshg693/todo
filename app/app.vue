@@ -1,19 +1,40 @@
 <script setup lang="ts">
 type Todo = { id: number; text: string; done: boolean }
 
-const todos = ref<Todo[]>([])
+const { data: todos, refresh } = await useFetch<Todo[]>('/api/todos', { default: () => [] })
 const newText = ref('')
-let nextId = 1
+const editingId = ref<number | null>(null)
+const editText = ref('')
 
-function add() {
+async function add() {
   const text = newText.value.trim()
   if (!text) return
-  todos.value.push({ id: nextId++, text, done: false })
+  await $fetch('/api/todos', { method: 'POST', body: { text } })
   newText.value = ''
+  await refresh()
 }
 
-function remove(id: number) {
-  todos.value = todos.value.filter((t) => t.id !== id)
+async function toggle(t: Todo) {
+  await $fetch(`/api/todos/${t.id}`, { method: 'PATCH', body: { done: !t.done } })
+  await refresh()
+}
+
+function startEdit(t: Todo) {
+  editingId.value = t.id
+  editText.value = t.text
+}
+
+async function saveEdit(t: Todo) {
+  const text = editText.value.trim()
+  editingId.value = null
+  if (!text || text === t.text) return
+  await $fetch(`/api/todos/${t.id}`, { method: 'PATCH', body: { text } })
+  await refresh()
+}
+
+async function remove(id: number) {
+  await $fetch(`/api/todos/${id}`, { method: 'DELETE' })
+  await refresh()
 }
 </script>
 
@@ -26,10 +47,16 @@ function remove(id: number) {
     </form>
     <ul>
       <li v-for="t in todos" :key="t.id">
-        <label :style="{ textDecoration: t.done ? 'line-through' : 'none' }">
-          <input v-model="t.done" type="checkbox" />
-          {{ t.text }}
-        </label>
+        <input type="checkbox" :checked="t.done" @change="toggle(t)" />
+        <input
+          v-if="editingId === t.id"
+          v-model="editText"
+          @keyup.enter="saveEdit(t)"
+          @keyup.esc="editingId = null"
+          @blur="saveEdit(t)"
+        />
+        <span v-else :style="{ textDecoration: t.done ? 'line-through' : 'none' }">{{ t.text }}</span>
+        <button v-if="editingId !== t.id" @click="startEdit(t)">編集</button>
         <button @click="remove(t.id)">削除</button>
       </li>
     </ul>
