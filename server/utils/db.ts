@@ -4,6 +4,35 @@ import { dirname } from 'node:path'
 
 let db: DatabaseSync | undefined
 
+// Todos used to have only `text`. It becomes the title; repeated titles get " (2)", " (3)", ...
+function migrateTodos(db: DatabaseSync) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    if (db.prepare("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'text'").get()) {
+      db.exec('ALTER TABLE todos RENAME COLUMN text TO title')
+      db.exec("ALTER TABLE todos ADD COLUMN body TEXT NOT NULL DEFAULT ''")
+      const rows = db.prepare('SELECT id, title FROM todos ORDER BY id').all() as { id: number; title: string }[]
+      const taken = new Set(rows.map((r) => r.title))
+      const seen = new Set<string>()
+      for (const { id, title } of rows) {
+        if (!seen.has(title)) {
+          seen.add(title)
+          continue
+        }
+        let n = 2
+        while (taken.has(`${title} (${n})`)) n++
+        taken.add(`${title} (${n})`)
+        db.prepare('UPDATE todos SET title = ? WHERE id = ?').run(`${title} (${n})`, id)
+      }
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS todos_title ON todos (title)')
+    db.exec('COMMIT')
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
+}
+
 export function useDb(): DatabaseSync {
   if (!db) {
     const file = process.env.TODO_DB_PATH || '.data/todo.sqlite'
@@ -11,11 +40,13 @@ export function useDb(): DatabaseSync {
     db = new DatabaseSync(file)
     db.exec(`CREATE TABLE IF NOT EXISTS todos (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      text TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL DEFAULT '',
       done INTEGER NOT NULL DEFAULT 0
     )`)
     // The admin CLI may write while the server is running.
     db.exec('PRAGMA busy_timeout = 5000')
+    migrateTodos(db)
     db.exec(`CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT NOT NULL UNIQUE,
@@ -42,10 +73,4 @@ export function useDb(): DatabaseSync {
     )`)
   }
   return db
-}
-
-export type TodoRow = { id: number; text: string; done: number }
-
-export function toTodo(r: TodoRow) {
-  return { id: r.id, text: r.text, done: !!r.done }
 }
