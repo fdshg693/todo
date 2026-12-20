@@ -1,6 +1,6 @@
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
-  const input = await readBody<{ title?: unknown; body?: unknown; done?: unknown }>(event)
+  const input = await readBody<{ title?: unknown; body?: unknown; status?: unknown; remindAt?: unknown }>(event)
   let todo
   try {
     todo = updateTodo(useDb(), id, input ?? {})
