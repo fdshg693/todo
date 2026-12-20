@@ -11,7 +11,8 @@ const { attachTag, createTag, deleteTag, detachTag, listTags, renameTag, tagIdsB
 const db = useDb()
 const alice = (await createUser(db, 'alice', 'correct-password')).id
 const bob = (await createUser(db, 'bob', 'correct-password')).id
-const addTodo = () => Number(db.prepare('INSERT INTO todos (text) VALUES (?)').run('task').lastInsertRowid)
+let todoCount = 0
+const addTodo = () => Number(db.prepare('INSERT INTO todos (title) VALUES (?)').run(`task ${++todoCount}`).lastInsertRowid)
 
 test('tag names are validated and unique per user only', () => {
   const tag = createTag(db, alice, ' work ')

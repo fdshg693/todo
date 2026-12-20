@@ -1,8 +1,10 @@
 export default defineEventHandler(async (event) => {
-  const body = await readBody<{ text?: unknown }>(event)
-  const text = typeof body?.text === 'string' ? body.text.trim() : ''
-  if (!text) throw createError({ statusCode: 400, statusMessage: 'text is required' })
-  const r = useDb().prepare('INSERT INTO todos (text) VALUES (?)').run(text)
-  setResponseStatus(event, 201)
-  return { id: Number(r.lastInsertRowid), text, done: false }
+  const input = await readBody<{ title?: unknown; body?: unknown }>(event)
+  try {
+    const todo = createTodo(useDb(), input ?? {})
+    setResponseStatus(event, 201)
+    return todo
+  } catch (e) {
+    throw toTodoError(e)
+  }
 })
