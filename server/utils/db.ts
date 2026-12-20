@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 let db: DatabaseSync | undefined
 
 // Todos used to have only `text`. It becomes the title; repeated titles get " (2)", " (3)", ...
+// They also used to have only a `done` flag, which becomes the status.
 function migrateTodos(db: DatabaseSync) {
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -25,6 +26,12 @@ function migrateTodos(db: DatabaseSync) {
         db.prepare('UPDATE todos SET title = ? WHERE id = ?').run(`${title} (${n})`, id)
       }
     }
+    if (db.prepare("SELECT 1 FROM pragma_table_info('todos') WHERE name = 'done'").get()) {
+      db.exec("ALTER TABLE todos ADD COLUMN status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started', 'in_progress', 'done'))")
+      db.exec('ALTER TABLE todos ADD COLUMN remind_at INTEGER')
+      db.exec("UPDATE todos SET status = 'done' WHERE done = 1")
+      db.exec('ALTER TABLE todos DROP COLUMN done')
+    }
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS todos_title ON todos (title)')
     db.exec('COMMIT')
   } catch (e) {
@@ -42,7 +49,8 @@ export function useDb(): DatabaseSync {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
       body TEXT NOT NULL DEFAULT '',
-      done INTEGER NOT NULL DEFAULT 0
+      status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started', 'in_progress', 'done')),
+      remind_at INTEGER
     )`)
     // The admin CLI may write while the server is running.
     db.exec('PRAGMA busy_timeout = 5000')
