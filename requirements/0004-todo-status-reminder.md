@@ -2,8 +2,8 @@
 id: "0004"
 title: TODO のステータス管理とリマインド通知
 date: 2026-12-21
-status: in-progress
-pr:
+status: done
+pr: 5
 ---
 
 ## 依頼内容（原文）
